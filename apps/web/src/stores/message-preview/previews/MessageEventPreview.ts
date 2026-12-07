@@ -7,13 +7,29 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { type MatrixEvent, MsgType, RelationType } from "matrix-js-sdk/src/matrix";
+import { sanitizeHtml } from "@element-hq/element-web-shared-utils";
 
 import { type Preview } from "./Preview";
 import { type TagID } from "../../room-list-v3/skip-list/tag";
 import { _t, sanitizeForTranslation } from "../../../languageHandler";
 import { getSenderName, isSelf, shouldPrefixMessagesIn } from "./utils";
-import { sanitizeHtmlText } from "../../../HtmlUtils";
 import { stripHTMLReply, stripPlainReply } from "../../../utils/Reply";
+
+/**
+ * Writes the number of each ordered list item in front of its text, as the rendered message shows it,
+ * because the text content of the HTML does not include the numbers.
+ */
+function numberOrderedListItems(doc: Document): void {
+    for (const list of Array.from(doc.querySelectorAll("ol"))) {
+        const start = Number.parseInt(list.getAttribute("start") ?? "", 10);
+        let number = Number.isNaN(start) ? 1 : start;
+        for (const item of Array.from(list.children)) {
+            if (item.localName !== "li") continue;
+            item.prepend(doc.createTextNode(`${number}. `));
+            number++;
+        }
+    }
+}
 
 export class MessageEventPreview implements Preview {
     public getTextFor(event: MatrixEvent, tagId?: TagID, isThread?: boolean): string | null {
@@ -51,9 +67,17 @@ export class MessageEventPreview implements Preview {
         }
 
         if (hasHtml) {
-            const sanitised = sanitizeHtmlText(body.replace(/<br\/?>/gi, "\n")); // replace line breaks before removing them
+            // Remove every tag except ordered lists, which are kept so that their item numbers can be added below.
+            // Line breaks are replaced before the tags are removed.
+            const sanitised = sanitizeHtml(body.replace(/<br\/?>/gi, "\n"), {
+                allowedTags: ["ol", "li"],
+                allowedAttributes: { ol: ["start"] },
+                selfClosing: [],
+            });
             // run it through DOMParser to fixup encoded html entities
-            body = new DOMParser().parseFromString(sanitised, "text/html").documentElement.textContent;
+            const doc = new DOMParser().parseFromString(sanitised, "text/html");
+            numberOrderedListItems(doc);
+            body = doc.documentElement.textContent;
         }
 
         body = sanitizeForTranslation(body);

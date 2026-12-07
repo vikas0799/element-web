@@ -78,6 +78,50 @@ describe("MessageEventPreview", () => {
             expect(preview.getTextFor(event)).toBe(`${userId}: test new content body`);
         });
 
+        it("should show the numbers of a numbered list", () => {
+            const event = mkEvent({
+                event: true,
+                content: {
+                    body: "1. First\n2. Second",
+                    format: "org.matrix.custom.html",
+                    formatted_body: "<ol>\n<li>First</li>\n<li>Second</li>\n</ol>\n",
+                },
+                user: userId,
+                type: "m.room.message",
+            });
+            expect(preview.getTextFor(event)).toMatch(/1\. First\s+2\. Second/);
+        });
+
+        it("should number a numbered list from its start attribute", () => {
+            const event = mkEvent({
+                event: true,
+                content: {
+                    body: "3. Third\n4. Fourth",
+                    format: "org.matrix.custom.html",
+                    formatted_body: '<ol start="3">\n<li>Third</li>\n<li>Fourth</li>\n</ol>\n',
+                },
+                user: userId,
+                type: "m.room.message",
+            });
+            expect(preview.getTextFor(event)).toMatch(/3\. Third\s+4\. Fourth/);
+        });
+
+        it("should not number the items of a bulleted list", () => {
+            const event = mkEvent({
+                event: true,
+                content: {
+                    body: "* Apples\n* Pears",
+                    format: "org.matrix.custom.html",
+                    formatted_body: "<ul>\n<li>Apples</li>\n<li>Pears</li>\n</ul>\n",
+                },
+                user: userId,
+                type: "m.room.message",
+            });
+            const text = preview.getTextFor(event);
+            expect(text).toMatch(/Apples\s+Pears/);
+            expect(text).not.toMatch(/\d\. /);
+        });
+
         it("should return »user: Unable to decrypt message« for a decryption failure", async () => {
             const event = await mkDecryptionFailureMatrixEvent({
                 code: DecryptionFailureCode.MEGOLM_UNKNOWN_INBOUND_SESSION_ID,
